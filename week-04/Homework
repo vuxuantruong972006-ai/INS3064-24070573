@@ -1,1 +1,96 @@
+/* Student Name: Vu Xuan Truong */
+/* Student ID: 24070573 */
+/* Assignment: Homework 04 - University Course Registration System */
+/* Date: 2026-12-06 */
+/* Warning: Running this script replaces the university_db database. */
 
+DROP DATABASE IF EXISTS university_db;
+CREATE DATABASE university_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE university_db;
+
+/* Drop tables in reverse dependency order for safe re-creation. */
+DROP TABLE IF EXISTS enrollments;
+DROP TABLE IF EXISTS courses;
+DROP TABLE IF EXISTS students;
+DROP TABLE IF EXISTS instructors;
+DROP TABLE IF EXISTS semesters;
+DROP TABLE IF EXISTS departments;
+
+/* 1. Academic departments. Unique names and codes prevent duplicates. */
+/* The auto-increment primary key identifies each row. Unique names and codes prevent duplicates. The timestamp has a default. Required columns use NOT NULL. */
+CREATE TABLE departments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    code VARCHAR(10) NOT NULL UNIQUE,
+    description TEXT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+/* 2. Academic semesters. Dates must be in chronological order. */
+/* The primary key identifies each semester. Unique names prevent duplicates. CHECK validates date order. Required columns use NOT NULL. */
+CREATE TABLE semesters (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    CONSTRAINT chk_semester_dates CHECK (end_date >= start_date)
+) ENGINE=InnoDB;
+
+/* 3. Instructors. Each instructor belongs to one department. */
+/* The primary key identifies each instructor. Email is unique. The foreign key restricts department deletion and cascades ID updates. Required columns use NOT NULL. */
+CREATE TABLE instructors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    department_id INT NOT NULL,
+    hire_date DATE NOT NULL,
+    CONSTRAINT fk_instructor_department FOREIGN KEY (department_id)
+        REFERENCES departments(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+/* 4. Students. Each student has a unique code and email. */
+/* The primary key identifies each student. Student code and email are unique. ENUM limits gender values. The department foreign key restricts deletion and cascades updates. Required columns use NOT NULL. */
+CREATE TABLE students (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_code VARCHAR(20) NOT NULL UNIQUE,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    gender ENUM('Male', 'Female', 'Other') NOT NULL,
+    date_of_birth DATE NOT NULL,
+    department_id INT NOT NULL,
+    enrollment_date DATE NOT NULL,
+    CONSTRAINT fk_student_department FOREIGN KEY (department_id)
+        REFERENCES departments(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+/* 5. Courses. Each course belongs to a department and instructor. */
+/* The primary key identifies each course. Course code is unique. Credits default to 3 and CHECK limits the range. Both foreign keys restrict deletion and cascade updates. Required columns use NOT NULL. */
+CREATE TABLE courses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_code VARCHAR(20) NOT NULL UNIQUE,
+    title VARCHAR(150) NOT NULL,
+    description TEXT,
+    credits INT NOT NULL DEFAULT 3,
+    department_id INT NOT NULL,
+    instructor_id INT NOT NULL,
+    CONSTRAINT chk_course_credits CHECK (credits BETWEEN 1 AND 6),
+    CONSTRAINT fk_course_department FOREIGN KEY (department_id)
+        REFERENCES departments(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_course_instructor FOREIGN KEY (instructor_id)
+        REFERENCES instructors(id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+/* 6. Enrollments. Junction table for students, courses and semesters. */
+/* The primary key identifies each enrollment. The composite UNIQUE key prevents duplicates. CHECK limits grades to 0 through 4 and NULL means ungraded. The student foreign key cascades deletion. Course and semester foreign keys restrict deletion. All three cascade ID updates. Required columns use NOT NULL. */
+CREATE TABLE enrollments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id INT NOT NULL,
+    course_id INT NOT NULL,
+    semester_id INT NOT NULL,
+    enrollment_date DATE NOT NULL,
+    grade DECIMAL(3,2) DEFAULT NULL,
+    CONSTRAINT unique_enrollment UNIQUE (student_id, course_id, semester_id),
+    CONSTRAINT fk_enrollment_student FOREIGN KEY (student_id)
+        REFERENCES students(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_enrollment_course FOREIGN KEY (course_id)
+        REFERENCES courses(id) ON DELETE RESTRICT ON UPDATE CASCADE,
