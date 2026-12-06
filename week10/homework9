@@ -1,0 +1,96 @@
+<?php
+// Name: Vu Xuan Truong
+// Student ID: 24070573
+// Assignment: Homework 09 - Robust Calculator
+// Date: 2026-12-06
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+session_start();
+
+// Custom exceptions for the three validation error types.
+class DivisionByZeroException extends Exception {}
+class InvalidOperatorException extends Exception {}
+class InvalidInputException extends Exception {}
+
+function e($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function postText($key, $default = '') {
+    $value = $_POST[$key] ?? $default;
+    return is_string($value) ? trim($value) : '[invalid input]';
+}
+
+// Convert validated input to an integer or a floating-point number.
+function parseNumber($value) {
+    if ($value === '' || !is_numeric($value)) {
+        throw new InvalidInputException('Please enter a valid number in both fields.');
+    }
+    $number = $value + 0;
+    if (!is_finite((float)$number)) {
+        throw new OverflowException('The number is too large. Please enter a smaller number.');
+    }
+    return $number;
+}
+
+function calculate($first, $operator, $second) {
+    $a = parseNumber($first);
+    $b = parseNumber($second);
+    if (!in_array($operator, ['+', '-', '*', '/', '%', '**'], true)) {
+        throw new InvalidOperatorException('Please select a supported arithmetic operator.');
+    }
+    if (($operator === '/' || $operator === '%') && $b == 0) {
+        throw new DivisionByZeroException('Cannot divide or take a remainder by zero. Please use a non-zero second number.');
+    }
+    if ($operator === '**' && $a == 0 && $b < 0) {
+        throw new DivisionByZeroException('Zero cannot be raised to a negative power. Please change the exponent.');
+    }
+    switch ($operator) {
+        case '+': $result = $a + $b; break;
+        case '-': $result = $a - $b; break;
+        case '*': $result = $a * $b; break;
+        case '/': $result = $a / $b; break;
+        case '%': $result = is_int($a) && is_int($b) ? $a % $b : fmod($a, $b); break;
+        case '**': $result = $a ** $b; break;
+    }
+    // PHP promotes overflowing integer arithmetic to float. Detect that too.
+    $integerOperation = in_array($operator, ['+', '-', '*'], true) || ($operator === '**' && $b >= 0);
+    if (!is_finite((float)$result) || (is_int($a) && is_int($b) && $integerOperation && is_float($result))) {
+        throw new OverflowException('The result is too large or undefined. Please use smaller numbers or a different exponent.');
+    }
+    if ($operator === '/') {
+        return number_format($result, 4, '.', '');
+    }
+    // Preserve fractional answers instead of silently rounding them to integers.
+    if (is_int($result)) return (string)$result;
+    if (floor($result) == $result && abs($result) < 1e16) return sprintf('%.0f', $result);
+    return (string)$result;
+}
+
+// Protect the local error log on Apache (XAMPP) before writing to it.
+function logError($exception, $expression) {
+    $accessFile = __DIR__ . '/.htaccess';
+    $rule = "\n# INS3064 calculator log protection\n<Files \"calculator_errors.log\">\n    Require all denied\n</Files>\n";
+    $existing = is_file($accessFile) ? @file_get_contents($accessFile) : '';
+    if ($existing === false) return false;
+    if (strpos($existing, '# INS3064 calculator log protection') === false) {
+        if (@file_put_contents($accessFile, $rule, FILE_APPEND | LOCK_EX) === false) return false;
+    }
+    // Remove line breaks and control characters to prevent forged log entries.
+    $clean = function ($value) {
+        return preg_replace('/[\x00-\x1F\x7F]/', ' ', (string)$value);
+    };
+    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    $line = '[' . date('Y-m-d H:i:s') . '] ' . get_class($exception)
+          . ': ' . $clean($exception->getMessage()) . ' | Input: "'
+          . $clean($expression) . '" | IP: ' . $clean($ip) . PHP_EOL;
+    return @file_put_contents(__DIR__ . '/calculator_errors.log', $line, FILE_APPEND | LOCK_EX) !== false;
+}
+
+// Receive POST data and maintain session-based history.
+if (!isset($_SESSION['calculator_history']) || !is_array($_SESSION['calculator_history'])) {
+    $_SESSION['calculator_history'] = [];
+}
+$first = '';
+$second = '';
