@@ -1,0 +1,95 @@
+-- INS3064 - Homework 07: Advanced SQL Queries
+-- Student: Vu Xuan Truong
+-- Student ID: 24070573
+-- Date: 06 December 2026
+-- Prerequisite: run Homework 06 bookstore_db.sql first.
+-- Reporting convention: all recorded orders are included, including pending
+-- orders, since the assignment does not specify an order-status filter.
+-- Revenue is the recorded order value in VND, not necessarily collected cash.
+USE bookstore_db_hw06;
+
+-- Query 1: List every book and its authors, one row per author.
+SELECT b.title AS book_title, b.isbn, a.name AS author_name
+FROM books AS b
+JOIN book_authors AS ba ON ba.book_id = b.id
+JOIN authors AS a ON a.id = ba.author_id
+ORDER BY b.id, a.id;
+/* Expected output (12 rows, examples):
+| book_title                  | isbn          | author_name     |
+| Practical PHP for Beginners | 9786049900013 | Nguyen Minh Anh |
+| Practical PHP for Beginners | 9786049900013 | Vu Duc Long     |
+| Modern Web Design           | 9786049900020 | Nguyen Minh Anh |
+*/
+
+-- Query 2: Show order line details with customer, book and calculated line total.
+SELECT c.name AS customer_name, o.order_date, b.title AS book_title,
+       oi.quantity, oi.quantity * oi.unit_price AS line_total
+FROM orders AS o
+JOIN customers AS c ON c.id = o.customer_id
+JOIN order_items AS oi ON oi.order_id = o.id
+JOIN books AS b ON b.id = oi.book_id
+ORDER BY o.order_date DESC, oi.id;
+/* Expected output (14 rows, examples):
+| customer_name   | order_date          | book_title                  | quantity | line_total |
+| Nguyen Thanh Mai| 2026-11-01 08:30:00 | Modern Web Design           | 1        | 160000.00  |
+| Nguyen Thanh Mai| 2026-11-01 08:30:00 | Database Design in Practice | 2        | 360000.00  |
+*/
+
+-- Query 3: List books with their publisher and all associated category names.
+SELECT b.title AS book_title, p.name AS publisher_name,
+       GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ', ') AS category_names
+FROM books AS b
+JOIN publishers AS p ON p.id = b.publisher_id
+LEFT JOIN book_categories AS bc ON bc.book_id = b.id
+LEFT JOIN categories AS c ON c.id = bc.category_id
+GROUP BY b.id, b.title, p.name
+ORDER BY b.id;
+/* Expected output (8 rows, examples):
+| book_title                  | publisher_name       | category_names              |
+| Practical PHP for Beginners | Lotus Learning Press | Technology, Web Development |
+| Modern Web Design           | Lotus Learning Press | Technology, Web Development |
+| The River at Dawn           | River Story Press    | Fiction                     |
+*/
+
+-- Query 4: Calculate total quantity and recorded revenue for every book.
+SELECT b.title AS book_title,
+       COALESCE(SUM(oi.quantity), 0) AS total_quantity_sold,
+       COALESCE(SUM(oi.quantity * oi.unit_price), 0.00) AS total_revenue
+FROM books AS b
+LEFT JOIN order_items AS oi ON oi.book_id = b.id
+GROUP BY b.id, b.title
+ORDER BY total_revenue DESC, b.id;
+/* Expected output (8 rows, examples):
+| book_title                  | total_quantity_sold | total_revenue |
+| Database Design in Practice | 4                   | 720000.00     |
+| Modern Web Design           | 3                   | 480000.00     |
+| Data Science with Python    | 2                   | 420000.00     |
+*/
+
+-- Query 5: Summarize orders and recorded spending for every customer.
+SELECT c.name AS customer_name, COUNT(o.id) AS number_of_orders,
+       COALESCE(SUM(o.total), 0.00) AS total_amount_spent
+FROM customers AS c
+LEFT JOIN orders AS o ON o.customer_id = c.id
+GROUP BY c.id, c.name
+ORDER BY number_of_orders DESC, c.id;
+/* Expected output (5 rows, examples):
+| customer_name    | number_of_orders | total_amount_spent |
+| Nguyen Thanh Mai | 2                | 965000.00          |
+| Tran Duc Minh    | 1                | 323000.00          |
+| Le Phuong Anh    | 1                | 535000.00          |
+Customers without orders would appear with zero orders and zero amount.
+*/
+
+-- Query 6: Find books priced above the average price of all books.
+SELECT b.title AS book_title, b.price
+FROM books AS b
+WHERE b.price > (SELECT AVG(price) FROM books)
+ORDER BY b.price DESC, b.id;
+/* Expected output (4 rows, average price = 142875.00):
+| book_title                  | price     |
+| Data Science with Python    | 210000.00 |
+| Database Design in Practice | 180000.00 |
+| Modern Web Design           | 160000.00 |
+| Business Essentials         | 145000.00 |
+*/
