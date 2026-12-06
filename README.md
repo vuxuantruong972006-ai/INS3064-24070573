@@ -33,7 +33,9 @@ University Course Registration System using MySQL.
 
 ## Week 05 - Homework 05
 https://www.youtube.com/watch?v=V5b2tm-SrCM
+## Week 06 - Homework 06
+https://www.youtube.com/watch?v=1ev6FP5F9D0
 
-## Week 05 - Homework 05
+## Week 07 - Homework 07
 https://www.youtube.com/watch?v=VqG7SkVvXlM
 
