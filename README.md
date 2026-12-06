@@ -18,3 +18,15 @@ Personal Portfolio using PHP, HTML and CSS.
 Student Grade Calculator using PHP, HTML and CSS.
 
 [Watch Demo Video](https://www.youtube.com/watch?v=JvaJxNNFzbw))
+
+## Week 03 - Homework 03
+
+Registration and Survey Form using PHP Sessions.
+
+[Watch Demo Video](YOUR_VIDEO_LINK) (https://www.youtube.com/watch?v=7Y4n6oYf2HM)
+
+## Week 04 - Homework 04
+
+University Course Registration System using MySQL.
+
+[Watch Demo Video]([YOUR_VIDEO_LINK](https://www.youtube.com/watch?v=wQ4YY056Zc8))
