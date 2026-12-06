@@ -12,3 +12,9 @@ Previous repository name: INS3064-25070573
 Personal Portfolio using PHP, HTML and CSS.
 
 [Watch Demo Video](https://www.youtube.com/watch?v=BUJnhecmShY)
+
+## Week 02 - Homework 02
+
+Student Grade Calculator using PHP, HTML and CSS.
+
+[Watch Demo Video](https://www.youtube.com/watch?v=JvaJxNNFzbw))
