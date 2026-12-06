@@ -1,1 +1,270 @@
+-- INS3064 - Homework 06: Online Bookstore Database
+-- Student: Vu Xuan Truong
+-- Student ID: 24070573
+-- Date: 06 December 2026
+-- All sample people, accounts, and catalog entries are fictional.
+
+/* NORMALIZATION (3NF)
+   1NF: Each field holds one value. Authors and categories are separate rows
+   linked to books through junction tables rather than comma-separated lists.
+   2NF: Each junction uses the complete pair of foreign keys as its primary
+   key. Other tables use a single surrogate primary key. No attribute is
+   dependent on only part of a composite key.
+   3NF: Publisher details, author details and customer details are stored
+   once in their respective tables, not repeated in books or orders.
+   Order shipping address and unit price are historical checkout snapshots.
+   Subtotal is a generated column, not an independent stored input.
+   Order total is a required checkout snapshot, calculated from order items
+   when the sample orders are finalized. It is an intentional derived value
+   across tables, not a separate editable source of truth. Future changes to
+   order items must update the order total in the same transaction.
+*/
+
+-- A dedicated database avoids overwriting the previous bookstore_db.
+CREATE DATABASE IF NOT EXISTS bookstore_db_hw06
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE bookstore_db_hw06;
+
+-- Reset this homework's tables in reverse dependency order.
+DROP TABLE IF EXISTS reviews;
+DROP TABLE IF EXISTS order_items;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS book_categories;
+DROP TABLE IF EXISTS book_authors;
+DROP TABLE IF EXISTS books;
+DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS publishers;
+DROP TABLE IF EXISTS authors;
+
+-- 1. Author master data.
+CREATE TABLE authors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    biography TEXT,
+    nationality VARCHAR(80) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2. Publisher master data.
+CREATE TABLE publishers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL UNIQUE,
+    address VARCHAR(255) NOT NULL,
+    website VARCHAR(255)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 3. Category hierarchy. Parent references are optional.
+CREATE TABLE categories (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    parent_id INT DEFAULT NULL,
+    FOREIGN KEY (parent_id) REFERENCES categories(id)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 4. Book catalog. ISBN uniquely identifies an edition.
+CREATE TABLE books (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    publisher_id INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    isbn VARCHAR(13) NOT NULL UNIQUE,
+    description TEXT,
+    price DECIMAL(10,2) NOT NULL CHECK (price > 0),
+    stock INT NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    publication_date DATE NOT NULL,
+    FOREIGN KEY (publisher_id) REFERENCES publishers(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 5. Book-author junction. Composite PK prevents duplicate associations.
+CREATE TABLE book_authors (
+    book_id INT NOT NULL,
+    author_id INT NOT NULL,
+    PRIMARY KEY (book_id, author_id),
+    FOREIGN KEY (book_id) REFERENCES books(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (author_id) REFERENCES authors(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 6. Book-category junction. Composite PK prevents duplicate associations.
+CREATE TABLE book_categories (
+    book_id INT NOT NULL,
+    category_id INT NOT NULL,
+    PRIMARY KEY (book_id, category_id),
+    FOREIGN KEY (book_id) REFERENCES books(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (category_id) REFERENCES categories(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 7. Customer accounts. Only password hashes are stored.
+CREATE TABLE customers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    address VARCHAR(255) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 8. Order headers. Historical shipping address and checkout total.
+CREATE TABLE orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    order_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('pending','paid','shipped','completed','cancelled') NOT NULL DEFAULT 'pending',
+    total DECIMAL(12,2) NOT NULL DEFAULT 0.00 CHECK (total >= 0),
+    shipping_address VARCHAR(255) NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 9. Order lines. Subtotal is calculated automatically from quantity and price.
+CREATE TABLE order_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL,
+    book_id INT NOT NULL,
+    quantity INT NOT NULL CHECK (quantity > 0),
+    unit_price DECIMAL(10,2) NOT NULL CHECK (unit_price > 0),
+    subtotal DECIMAL(12,2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
+    UNIQUE (order_id, book_id),
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (book_id) REFERENCES books(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 10. Reviews. One review per customer and book.
+CREATE TABLE reviews (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    book_id INT NOT NULL,
+    rating TINYINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment TEXT,
+    review_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (customer_id, book_id),
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (book_id) REFERENCES books(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Sample data in dependency order. Prices are in VND.
+START TRANSACTION;
+
+INSERT INTO authors (id, name, biography, nationality) VALUES
+    (1, 'Nguyen Minh Anh', 'Writes practical guides to programming.', 'Vietnam'),
+    (2, 'Tran Hoang Nam', 'Writes fiction and travel essays.', 'Vietnam'),
+    (3, 'Le Thu Ha', 'Specializes in business education.', 'Vietnam'),
+    (4, 'Pham Quang Huy', 'Researches data and technology.', 'Vietnam'),
+    (5, 'Do Ngoc Linh', 'Writes books about culture and creativity.', 'Vietnam'),
+    (6, 'Vu Duc Long', 'Develops educational materials for computing.', 'Vietnam');
+
+INSERT INTO publishers (id, name, address, website) VALUES
+    (1, 'Lotus Learning Press', 'Hanoi, Vietnam', 'https://lotus.example'),
+    (2, 'River Story Press', 'Da Nang, Vietnam', 'https://river.example'),
+    (3, 'Green Horizon Books', 'Ho Chi Minh City, Vietnam', 'https://green.example'),
+    (4, 'North Star Publishing', 'Hai Phong, Vietnam', 'https://northstar.example');
+
+INSERT INTO categories (id, name, description, parent_id) VALUES
+    (1, 'Technology', 'Computing and technology', NULL),
+    (2, 'Fiction', 'Novels and stories', NULL),
+    (3, 'Business', 'Business and economics', NULL);
+
+INSERT INTO categories (id, name, description, parent_id) VALUES
+    (4, 'Web Development', 'Web programming and design', 1),
+    (5, 'Culture', 'Art and cultural studies', NULL),
+    (6, 'Data Science', 'Data analysis and statistics', 1);
+
+INSERT INTO books (id, publisher_id, title, isbn, description, price, stock, publication_date) VALUES
+    (1, 1, 'Practical PHP for Beginners', '9786049900013', 'An introductory or general-interest book.', 125000, 30, '2024-01-15'),
+    (2, 1, 'Modern Web Design', '9786049900020', 'An introductory or general-interest book.', 160000, 20, '2024-05-10'),
+    (3, 2, 'The River at Dawn', '9786049900037', 'An introductory or general-interest book.', 98000, 18, '2023-09-20'),
+    (4, 3, 'Business Essentials', '9786049900044', 'An introductory or general-interest book.', 145000, 25, '2024-03-01'),
+    (5, 1, 'Data Science with Python', '9786049900051', 'An introductory or general-interest book.', 210000, 12, '2025-02-15'),
+    (6, 4, 'Vietnamese Cultural Stories', '9786049900068', 'An introductory or general-interest book.', 115000, 16, '2023-11-12'),
+    (7, 2, 'A Journey Through Hanoi', '9786049900075', 'An introductory or general-interest book.', 110000, 10, '2024-06-08'),
+    (8, 3, 'Database Design in Practice', '9786049900082', 'An introductory or general-interest book.', 180000, 14, '2025-01-22');
+
+INSERT INTO book_authors (book_id, author_id) VALUES
+    (1, 1),
+    (1, 6),
+    (2, 1),
+    (2, 5),
+    (3, 2),
+    (4, 3),
+    (5, 4),
+    (5, 6),
+    (6, 5),
+    (7, 2),
+    (8, 4),
+    (8, 6);
+
+INSERT INTO book_categories (book_id, category_id) VALUES
+    (1, 1),
+    (1, 4),
+    (2, 1),
+    (2, 4),
+    (3, 2),
+    (4, 3),
+    (5, 1),
+    (5, 6),
+    (6, 5),
+    (7, 2),
+    (7, 5),
+    (8, 1);
+
+INSERT INTO customers (id, name, email, password_hash, address) VALUES
+    (1, 'Nguyen Thanh Mai', 'customer1@example.com', '$2y$12$brQP61B6niIsahjDN8lDWOZ1z78BGGRiBmdyOtd1l7q4jwG9NuB4a', 'Hanoi, Vietnam'),
+    (2, 'Tran Duc Minh', 'customer2@example.com', '$2y$12$zWJf8npfFidn0h712s.5su2jdk70qjEu3ew6a41PPPFCrKrZAd/mO', 'Da Nang, Vietnam'),
+    (3, 'Le Phuong Anh', 'customer3@example.com', '$2y$12$Px0mNhOSkrAVcnTrCO8bnehe0S7fmHhPLTKsz3HyscdcO.ajxVvO2', 'Hue, Vietnam'),
+    (4, 'Pham Gia Bao', 'customer4@example.com', '$2y$12$DDmHiKlOIBI9sYJJE/96retIE/WC3xKhDPJ7PH3/1l7EPrMA98kea', 'Ho Chi Minh City, Vietnam'),
+    (5, 'Do Lan Chi', 'customer5@example.com', '$2y$12$0ViD0fpPdqNxeBN.0Ji5t.Q9A3cQlqnW3EuWjAjCL0G2dSQ0kDU8y', 'Hai Phong, Vietnam');
+
+INSERT INTO orders (id, customer_id, order_date, status, shipping_address) VALUES
+    (1, 1, '2026-10-01 09:00:00', 'completed', 'Hanoi, Vietnam'),
+    (2, 2, '2026-10-03 10:30:00', 'completed', 'Da Nang, Vietnam'),
+    (3, 3, '2026-10-08 14:00:00', 'completed', 'Hue, Vietnam'),
+    (4, 4, '2026-10-12 15:45:00', 'shipped', 'Ho Chi Minh City, Vietnam'),
+    (5, 5, '2026-10-18 11:00:00', 'paid', 'Hai Phong, Vietnam'),
+    (6, 1, '2026-11-01 08:30:00', 'pending', 'Hanoi, Vietnam');
+
+INSERT INTO order_items (order_id, book_id, quantity, unit_price) VALUES
+    (1, 1, 1, 125000),
+    (1, 2, 2, 160000),
+    (2, 3, 1, 98000),
+    (2, 7, 1, 110000),
+    (3, 4, 1, 145000),
+    (3, 5, 1, 210000),
+    (4, 6, 2, 115000),
+    (4, 8, 1, 180000),
+    (5, 1, 1, 125000),
+    (5, 5, 1, 210000),
+    (6, 2, 1, 160000),
+    (6, 8, 2, 180000),
+    (3, 8, 1, 180000),
+    (2, 6, 1, 115000);
+
+INSERT INTO reviews (customer_id, book_id, rating, comment, review_date) VALUES
+    (1, 1, 5, 'Easy to follow.', '2026-11-20 10:00:00'),
+    (1, 2, 4, 'Useful web examples.', '2026-11-20 10:00:00'),
+    (2, 3, 5, 'An engaging story.', '2026-11-20 10:00:00'),
+    (2, 7, 4, 'Enjoyable reading.', '2026-11-20 10:00:00'),
+    (2, 6, 5, 'Interesting cultural details.', '2026-11-20 10:00:00'),
+    (3, 4, 4, 'Clear business concepts.', '2026-11-20 10:00:00'),
+    (3, 5, 5, 'Great Python exercises.', '2026-11-20 10:00:00'),
+    (3, 8, 4, 'Helpful database examples.', '2026-11-20 10:00:00'),
+    (4, 6, 4, 'Well written.', '2026-11-20 10:00:00'),
+    (5, 1, 5, 'A good starting point.', '2026-11-20 10:00:00');
+
+-- Calculate checkout totals after all sample order lines exist.
+UPDATE orders AS o
+SET total = (SELECT COALESCE(SUM(i.subtotal), 0.00)
+             FROM order_items AS i WHERE i.order_id = o.id);
+COMMIT;
+
+-- Check sample data and totals in phpMyAdmin.
+SELECT id, customer_id, status, total FROM orders ORDER BY id;
 
