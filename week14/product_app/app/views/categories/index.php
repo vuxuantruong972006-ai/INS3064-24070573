@@ -1,4 +1,0 @@
-<div class="toolbar"><p><?= h(count($categories)) ?> categories</p><a class="button" href="<?= h(url('categories/create')) ?>">+ Add category</a></div>
-<div class="panel table-scroll"><table><thead><tr><th>Name</th><th>Description</th><th>Created at</th><th>Actions</th></tr></thead><tbody>
-<?php foreach ($categories as $c): ?><tr><td><?= h($c['name']) ?></td><td><?= h($c['description']) ?></td><td><?= h($c['created_at']) ?></td><td class="actions"><a href="<?= h(url('categories/edit',['id'=>$c['id']])) ?>">Edit</a><form method="post" action="<?= h(url('categories/delete',['id'=>$c['id']])) ?>" onsubmit="return confirm('Delete category? Its products will remain uncategorized.');"><?= csrfField() ?><button class="danger" type="submit">Delete</button></form></td></tr><?php endforeach; ?>
-<?php if (!$categories): ?><tr><td colspan="4">No categories found.</td></tr><?php endif; ?></tbody></table></div>
